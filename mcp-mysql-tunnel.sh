@@ -183,6 +183,21 @@ if [[ "${mode}" != "direct" ]] && ! nc -z "${MYSQL_HOST}" "${MYSQL_PORT}" >/dev/
     fi
 fi
 
+# In direct mode nothing is tunnelled: the endpoint is either reachable now
+# or not at all during this run, so probe it once with a short timeout. This
+# fails fast when the VPN is down instead of entering the wait loop below,
+# whose nc calls have no connect timeout and would block for minutes. The
+# ssh/kube modes skip this: their tunnel legitimately needs time to come up.
+# -G bounds the connect phase (BSD nc ignores -w while stuck in connect), -w
+# the read phase; both use MCP_TUNNEL_PREFLIGHT_TIMEOUT (default 3s).
+if [[ "${mode}" == "direct" ]]; then
+    preflight_timeout="${MCP_TUNNEL_PREFLIGHT_TIMEOUT:-3}"
+    if ! nc -G"${preflight_timeout}" -w"${preflight_timeout}" -z "${MYSQL_HOST}" "${MYSQL_PORT}" >/dev/null 2>&1; then
+        echo "MySQL endpoint ${MYSQL_HOST}:${MYSQL_PORT} unreachable (VPN down?) - failing fast" >&2
+        exit 1
+    fi
+fi
+
 for attempt in {1..150}; do
     if nc -z "${MYSQL_HOST}" "${MYSQL_PORT}" >/dev/null 2>&1; then
         if [[ "${MCP_TUNNEL_CHECK_ONLY:-}" == "1" ]]; then
