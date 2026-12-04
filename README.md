@@ -8,9 +8,21 @@ It loads a named profile, opens a tunnel when needed, then starts
 [`@hovecapital/read-only-mysql-mcp-server`](https://www.npmjs.com/package/@hovecapital/read-only-mysql-mcp-server)
 (SELECT-only queries) wired to that database.
 
+## Prerequisites
+
+- macOS or Linux with `bash`, `nc` and `readlink -f`.
+- Node.js with `npx` (the MCP server runs via `npx -y`).
+- `npm install` in this repo once: `check-db.js` needs the repo-local `mysql2`.
+- kube mode: `kubectl` with a context that may create pods and port-forward in the
+  target namespace. ssh mode: key-based `ssh` to the jump host.
+- direct mode: network access to the database (often a VPN).
+
 ## Install
 
 ```bash
+git clone https://github.com/ludmanp/mcp-db.git ~/Projects/AI/mcp-db
+cd ~/Projects/AI/mcp-db && npm install
+mkdir -p ~/.local/bin ~/.config/mcp-db
 ln -s ~/Projects/AI/mcp-db/mcp-mysql-tunnel.sh ~/.local/bin/mcp-mysql-tunnel.sh
 ```
 
@@ -64,12 +76,21 @@ mysql2 and this hook, and prints the login user and the TLS cipher.
 {
     "mcpServers": {
         "db-prod": {
-            "command": "mcp-mysql-tunnel.sh",
+            "command": "/Users/<you>/.local/bin/mcp-mysql-tunnel.sh",
             "args": ["tron-prod"]
         }
     }
 }
 ```
+
+Use the absolute path: the MCP client does not always start servers with a PATH
+that contains `~/.local/bin`. The client reads the profile only when it starts
+the server, so after changing a profile reconnect the server (`/mcp` in Claude
+Code) or start a new session.
+
+If the database is unreachable when the client starts the server (VPN down, no
+`kubectl` access), the server fails and its tools are missing for the whole
+session. Fix the access, then reconnect.
 
 ## Health check without starting the MCP server
 
@@ -84,3 +105,29 @@ with the repo-local `mysql2` (the same driver the MCP server uses — run
 `npm install` in this repo once to get it).
 
 Tunnel logs: `$TMPDIR/mcp-db-<profile>.log`.
+
+## Setting it up with an AI agent
+
+The steps an agent (Claude Code, Codex) follows to set this up for its user:
+
+1. Check the prerequisites above; run Install.
+2. Copy the matching `examples/*.env.example` to `~/.config/mcp-db/<profile>.env`
+   and `chmod 600` it. Fill in every value except `MYSQL_PASS`.
+3. **The user writes `MYSQL_PASS` into the file in their own editor.** The agent
+   never asks for the password in chat, never reads it back, never prints the
+   profile file and never passes the password on a command line. To show the
+   profile, mask the value: `sed -E 's/^(MYSQL_PASS)=.*/\1=<set>/' <file>`.
+4. Run the health check with `MCP_TUNNEL_CHECK_DB=1`. It must end with
+   `MySQL query OK`; with `MYSQL_SSL=1` it also prints `user=... tls=<cipher>`.
+5. Add the server to the project's `.mcp.json` (see Wiring), then reconnect it.
+6. Run one read-only query through the MCP tool to confirm the user it logs in as.
+
+Typical failures:
+
+| Output | Cause |
+|---|---|
+| `unreachable (VPN down?) - failing fast` | direct mode: no route to the database |
+| `Proxy pod ... did not become ready` | kube mode: no `kubectl` access or the image cannot be pulled |
+| MySQL error 1045 | wrong password, or TLS required and `MYSQL_SSL=1` missing |
+| `self-signed certificate` / `unable to verify` | set `MYSQL_SSL_CA` to the server's CA file |
+| `Hostname/IP does not match` | `MYSQL_SSL_VERIFY_IDENTITY=1` through a tunnel: drop it there |
