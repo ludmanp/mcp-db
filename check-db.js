@@ -1,4 +1,4 @@
-// SELECT 1 connectivity check using mysql2 — the same driver the MCP
+// Connectivity check (prints the login user and TLS cipher) using mysql2 — the same driver the MCP
 // server uses. Invoked by mcp-mysql-tunnel.sh when no mysql CLI exists.
 const mysql = require("mysql2/promise");
 
@@ -12,7 +12,9 @@ mysql
         connectTimeout: 15000,
     })
     .then(async (conn) => {
-        await conn.query("SELECT 1");
+        const [[who]] = await conn.query("SELECT CURRENT_USER() AS user");
+        const [[tls]] = await conn.query("SHOW SESSION STATUS LIKE 'Ssl_cipher'");
+        console.log(`user=${who.user} tls=${tls.Value || "none"}`);
         await conn.end();
     })
     .catch((err) => {

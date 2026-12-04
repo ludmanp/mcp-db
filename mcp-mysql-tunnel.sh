@@ -104,6 +104,14 @@ export DB_DATABASE="${MYSQL_DB}"
 export DB_USERNAME="${MYSQL_USER}"
 export DB_PASSWORD="${MYSQL_PASS}"
 
+script_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+
+# MYSQL_SSL=1: the MCP server passes no `ssl` option to mysql2, so preload a hook
+# that adds one (mysql2-tls.cjs). Needed for users created with REQUIRE SSL.
+if [[ "${MYSQL_SSL:-}" == "1" ]]; then
+    export NODE_OPTIONS="--require=${script_dir}/mysql2-tls.cjs${NODE_OPTIONS:+ ${NODE_OPTIONS}}"
+fi
+
 tunnel_pid=""
 tunnel_log="${TMPDIR:-/tmp}/mcp-db-${profile}.log"
 
@@ -202,7 +210,9 @@ for attempt in {1..150}; do
     if nc -z "${MYSQL_HOST}" "${MYSQL_PORT}" >/dev/null 2>&1; then
         if [[ "${MCP_TUNNEL_CHECK_ONLY:-}" == "1" ]]; then
             if [[ "${MCP_TUNNEL_CHECK_DB:-}" == "1" ]]; then
-                if command -v mysql >/dev/null 2>&1; then
+                # With MYSQL_SSL=1 check through mysql2 and the TLS hook, the path
+                # the MCP server takes; the mysql CLI would not exercise the hook.
+                if [[ "${MYSQL_SSL:-}" != "1" ]] && command -v mysql >/dev/null 2>&1; then
                     MYSQL_PWD="${MYSQL_PASS}" mysql \
                         --protocol=tcp \
                         --host="${MYSQL_HOST}" \
@@ -215,7 +225,6 @@ for attempt in {1..150}; do
                 else
                     # No mysql CLI on this machine — check with mysql2,
                     # the same driver the MCP server uses.
-                    script_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
                     if [[ ! -d "${script_dir}/node_modules/mysql2" ]]; then
                         echo "mysql CLI not found and mysql2 not installed — run 'npm install' in ${script_dir}" >&2
                         exit 2

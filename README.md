@@ -38,6 +38,24 @@ leaves it running for fast reconnects; remove it with:
 kubectl --context <ctx> -n <ns> delete pod mcp-db-proxy-<profile>
 ```
 
+## TLS
+
+`@hovecapital/read-only-mysql-mcp-server` passes no `ssl` option to mysql2, so on
+its own it cannot log in as a user created with `REQUIRE SSL`. With `MYSQL_SSL=1`
+in the profile the launcher preloads `mysql2-tls.cjs` (`NODE_OPTIONS=--require`),
+which adds `ssl` to every mysql2 `createConnection`/`createPool` call:
+
+| Variable | Effect |
+|---|---|
+| `MYSQL_SSL=1` | TLS on; the server certificate chain is verified against Node's bundled root CAs |
+| `MYSQL_SSL_CA=<path>` | verify against this PEM file instead |
+| `MYSQL_SSL_VERIFY_IDENTITY=1` | also check the certificate name against `MYSQL_HOST` (direct mode only: a tunnel ends at `127.0.0.1`) |
+| `MYSQL_SSL_REJECT_UNAUTHORIZED=0` | encrypt without verifying the chain (last resort) |
+
+TLS is negotiated inside the MySQL protocol, so it passes through the ssh and
+kube tunnels end to end. With `MYSQL_SSL=1` the health check below runs through
+mysql2 and this hook, and prints the login user and the TLS cipher.
+
 ## Wiring into a project
 
 `.mcp.json` in the project (or workspace) root:
@@ -60,7 +78,8 @@ MCP_TUNNEL_CHECK_ONLY=1 mcp-mysql-tunnel.sh tron-prod                        # t
 MCP_TUNNEL_CHECK_ONLY=1 MCP_TUNNEL_CHECK_DB=1 mcp-mysql-tunnel.sh tron-prod  # tunnel + SELECT 1
 ```
 
-The DB check uses the `mysql` CLI when installed, otherwise `check-db.js`
+The DB check uses the `mysql` CLI when installed and `MYSQL_SSL` is not set,
+otherwise `check-db.js`
 with the repo-local `mysql2` (the same driver the MCP server uses — run
 `npm install` in this repo once to get it).
 
