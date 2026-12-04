@@ -28,7 +28,7 @@ ln -s ~/Projects/AI/mcp-db/mcp-mysql-tunnel.sh ~/.local/bin/mcp-mysql-tunnel.sh
 
 ## Profiles
 
-One env file per database in `~/.config/mcp-db/<profile>.env` (chmod 600 —
+One env file per database in `~/.config/mcp-db/<profile>.env` (chmod 600:
 they hold credentials and are never committed anywhere). The variables present
 select the connection mode:
 
@@ -101,7 +101,7 @@ MCP_TUNNEL_CHECK_ONLY=1 MCP_TUNNEL_CHECK_DB=1 mcp-mysql-tunnel.sh tron-prod  # t
 
 The DB check uses the `mysql` CLI when installed and `MYSQL_SSL` is not set,
 otherwise `check-db.js`
-with the repo-local `mysql2` (the same driver the MCP server uses — run
+with the repo-local `mysql2` (the same driver the MCP server uses; run
 `npm install` in this repo once to get it).
 
 Tunnel logs: `$TMPDIR/mcp-db-<profile>.log`.
